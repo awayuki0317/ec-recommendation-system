@@ -1,10 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/AuthContext";
+import { useCart } from "../contexts/CartContext";
 
 
 function Header() {
   const { user, loading, logout } = useAuth();
+  const { totalQuantity } = useCart();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -20,6 +22,10 @@ function Header() {
 
       <nav className="site-nav">
         <Link to="/">商品一覧</Link>
+        <Link to="/cart">
+          カート ({totalQuantity})
+        </Link>
+        <Link to="/orders">注文履歴</Link>
 
         {!loading && (
           <>

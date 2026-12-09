@@ -6,7 +6,9 @@ import ProductDetail from "./pages/ProductDetail";
 import ProductList from "./pages/ProductList";
 import Header from "./components/Header";
 import Register from "./pages/Register";
-
+import Cart from "./pages/Cart";
+import OrderComplete from "./pages/OrderComplete";
+import OrderHistory from "./pages/OrderHistory";
 
 function App() {
   return (
@@ -32,6 +34,21 @@ function App() {
         <Route
           path="/register"
           element={<Register />}
+        />
+
+        <Route
+          path="/cart"
+          element={<Cart />}
+        />
+
+        <Route
+          path="/order-complete"
+          element={<OrderComplete />}
+        />
+
+        <Route
+          path="/orders"
+          element={<OrderHistory />}
         />
 
       </Routes>
