@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 
 from sqlalchemy import select
@@ -137,3 +138,126 @@ def calculate_event_scores(
     )
 
     return scored_events
+
+def build_user_item_matrix(
+    scored_events: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    重み付け済みの行動履歴から
+    ユーザー×商品行列を作成する。
+
+    行：user_id
+    列：product_id
+    値：scoreの合計
+    行動履歴が存在しない組み合わせ：0
+    """
+
+    required_columns = [
+        "user_id",
+        "product_id",
+        "score",
+    ]
+
+    # 必須カラムの確認
+    missing_columns = (
+        set(required_columns)
+        - set(scored_events.columns)
+    )
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing required columns: {sorted(missing_columns)}"
+        )
+
+    # 空データへの対応
+    if scored_events.empty:
+        return pd.DataFrame(
+            index=pd.Index(
+                [],
+                name="user_id",
+                dtype="int64",
+            ),
+            columns=pd.Index(
+                [],
+                name="product_id",
+                dtype="int64",
+            ),
+            dtype="int64",
+        )
+
+    # 必要なカラムのみコピー
+    matrix_data = scored_events[
+        required_columns
+    ].copy()
+
+    # 欠損値の検証
+    if matrix_data.isna().any().any():
+        raise ValueError(
+            "Missing values detected in matrix data"
+        )
+
+    # IDの検証
+    for column in ["user_id", "product_id"]:
+
+        if not pd.api.types.is_integer_dtype(
+            matrix_data[column]
+        ):
+            raise ValueError(
+                f"{column} must contain integers"
+            )
+
+        if (matrix_data[column] <= 0).any():
+            raise ValueError(
+                f"{column} must be positive"
+            )
+
+    # スコアのデータ型を検証
+    if (
+        not pd.api.types.is_numeric_dtype(
+            matrix_data["score"]
+        )
+        or pd.api.types.is_bool_dtype(
+            matrix_data["score"]
+        )
+        or pd.api.types.is_complex_dtype(
+            matrix_data["score"]
+        )
+    ):
+        raise ValueError(
+            "Score must be numeric"
+        )
+
+    scores = matrix_data["score"].to_numpy(
+        dtype="float64"
+    )
+
+    # スコアの値を検証
+    if (
+        not np.isfinite(scores).all()
+        or (scores <= 0).any()
+        or (scores % 1 != 0).any()
+    ):
+        raise ValueError(
+            "Score must be a positive integer"
+        )
+
+    matrix_data["score"] = (
+        matrix_data["score"].astype("int64")
+    )
+
+    # ユーザー×商品行列の作成
+    user_item_matrix = matrix_data.pivot_table(
+        index="user_id",
+        columns="product_id",
+        values="score",
+        aggfunc="sum",
+        fill_value=0,
+        sort=True,
+    )
+
+    # データ型の統一
+    user_item_matrix = (
+        user_item_matrix.astype("int64")
+    )
+
+    return user_item_matrix
