@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { createOrder } from "../api/orders";
-import { useCart } from "../contexts/CartContext";
+import { useCart } from "../hooks/useCart";
 
 function Cart() {
   const navigate = useNavigate();

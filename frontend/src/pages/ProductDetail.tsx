@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { useCart } from "../contexts/CartContext";
+import { useCart } from "../hooks/useCart";
 import { recordProductView } from "../api/events";
 
 import {
