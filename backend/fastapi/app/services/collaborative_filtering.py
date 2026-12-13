@@ -3,13 +3,13 @@ import pandas as pd
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sklearn.metrics.pairwise import cosine_similarity
 
 from app.models import UserEvent
 from app.services.recommendations import (
     VIEW_WEIGHT,
     PURCHASE_WEIGHT,
 )
-
 
 EVENT_COLUMNS = [
     "user_id",
@@ -261,3 +261,122 @@ def build_user_item_matrix(
     )
 
     return user_item_matrix
+
+def calculate_item_similarity(
+    user_item_matrix: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    ユーザー×商品行列から、
+    商品間のコサイン類似度を計算する。
+
+    行：product_id
+    列：product_id
+    値：コサイン類似度（0〜1）
+    """
+
+    # 入力形式の検証
+    if not isinstance(user_item_matrix, pd.DataFrame):
+        raise ValueError(
+            "User-item matrix must be a DataFrame"
+        )
+
+    # 行・列の重複を検証
+    if (
+        not user_item_matrix.index.is_unique
+        or not user_item_matrix.columns.is_unique
+    ):
+        raise ValueError(
+            "User-item matrix must have unique IDs"
+        )
+
+    # IDの検証
+    for name, ids in [
+        ("user_id", user_item_matrix.index),
+        ("product_id", user_item_matrix.columns),
+    ]:
+        if len(ids) == 0:
+            continue
+
+        if ids.hasnans:
+            raise ValueError(
+                f"{name} must not contain missing values"
+            )
+
+        if not pd.api.types.is_integer_dtype(ids.dtype):
+            raise ValueError(
+                f"{name} must contain integers"
+            )
+
+        if (ids <= 0).any():
+            raise ValueError(
+                f"{name} must be positive"
+            )
+
+    # スコアのデータ型を検証
+    for dtype in user_item_matrix.dtypes:
+        if (
+            not pd.api.types.is_numeric_dtype(dtype)
+            or pd.api.types.is_bool_dtype(dtype)
+            or pd.api.types.is_complex_dtype(dtype)
+        ):
+            raise ValueError(
+                "Matrix scores must be real numeric values"
+            )
+
+    # 商品IDを保持
+    product_ids = user_item_matrix.columns.copy()
+    product_ids = product_ids.rename("product_id")
+
+    # 空データへの対応
+    if user_item_matrix.empty:
+        return pd.DataFrame(
+            0.0,
+            index=product_ids.copy(),
+            columns=product_ids.copy(),
+            dtype="float64",
+        )
+
+    # 欠損値の検証
+    if user_item_matrix.isna().any().any():
+        raise ValueError(
+            "Matrix must not contain missing values"
+        )
+
+    # NumPy配列へ変換
+    values = user_item_matrix.to_numpy(
+        dtype="float64",
+        copy=True,
+    )
+
+    # 無限大・負数の検証
+    if not np.isfinite(values).all():
+        raise ValueError(
+            "Matrix scores must be finite"
+        )
+
+    if (values < 0).any():
+        raise ValueError(
+            "Matrix scores must be nonnegative"
+        )
+
+    # 商品間のコサイン類似度を計算
+    similarity_values = cosine_similarity(
+        values.T
+    )
+
+    # 浮動小数点数の計算誤差を補正
+    similarity_values = np.clip(
+        similarity_values,
+        0.0,
+        1.0,
+    )
+
+    # 商品ID付きのDataFrameに変換
+    similarity_matrix = pd.DataFrame(
+        similarity_values,
+        index=product_ids.copy(),
+        columns=product_ids.copy(),
+        dtype="float64",
+    )
+
+    return similarity_matrix
