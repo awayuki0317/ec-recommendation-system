@@ -1,11 +1,12 @@
 import numpy as np
 import pandas as pd
 
+from numbers import Integral
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sklearn.metrics.pairwise import cosine_similarity
 
-from app.models import UserEvent
+from app.models import Product, UserEvent
 from app.services.recommendations import (
     VIEW_WEIGHT,
     PURCHASE_WEIGHT,
@@ -380,3 +381,146 @@ def calculate_item_similarity(
     )
 
     return similarity_matrix
+
+def get_similar_products(
+    db: Session,
+    product_id: int,
+    limit: int = 5,
+) -> list[dict]:
+    """
+    商品ベース協調フィルタリングを使用して、
+    指定された商品に類似する商品を取得する。
+
+    推薦条件:
+    - 対象商品自身を除外
+    - 類似度が0より大きい商品
+    - 販売中の商品
+    - 在庫がある商品
+
+    並び順:
+    - 類似度の降順
+    - 同点の場合は商品IDの昇順
+    """
+
+    # 商品IDの検証
+    if (
+        isinstance(product_id, bool)
+        or not isinstance(product_id, Integral)
+        or product_id <= 0
+    ):
+        raise ValueError(
+            "Product ID must be a positive integer"
+        )
+
+    # 取得件数の検証
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, Integral)
+        or not 1 <= limit <= 50
+    ):
+        raise ValueError(
+            "Limit must be an integer between 1 and 50"
+        )
+
+    product_id = int(product_id)
+    limit = int(limit)
+
+    # 推薦元商品の存在・販売状態を確認
+    target_stmt = (
+        select(Product.id)
+        .where(
+            Product.id == product_id,
+            Product.is_active.is_(True),
+        )
+    )
+
+    target_id = db.execute(
+        target_stmt
+    ).scalar_one_or_none()
+
+    if target_id is None:
+        return []
+
+    # ユーザー行動履歴の取得
+    events = get_user_events(db)
+
+    if events.empty:
+        return []
+
+    # 行動履歴の重み付け
+    scored_events = calculate_event_scores(events)
+
+    # ユーザー×商品行列の作成
+    user_item_matrix = build_user_item_matrix(
+        scored_events
+    )
+
+    # 対象商品に行動履歴がない場合
+    if product_id not in user_item_matrix.columns:
+        return []
+
+    # 商品間のコサイン類似度計算
+    similarity_matrix = calculate_item_similarity(
+        user_item_matrix
+    )
+
+    # 対象商品に対する類似度を取得
+    scores = similarity_matrix.loc[product_id]
+
+    # 対象商品自身を除外
+    scores = scores.drop(index=product_id)
+
+    # 類似度が0より大きい商品に限定
+    scores = scores[scores > 0]
+
+    if scores.empty:
+        return []
+
+    # 類似度をPythonの辞書に変換
+    score_by_product_id = {
+        int(candidate_id): float(score)
+        for candidate_id, score in scores.items()
+    }
+
+    candidate_ids = list(score_by_product_id)
+
+    # 推薦可能な商品情報を一括取得
+    stmt = (
+        select(Product)
+        .where(
+            Product.id.in_(candidate_ids),
+            Product.is_active.is_(True),
+            Product.stock > 0,
+        )
+    )
+
+    products = db.execute(stmt).scalars().all()
+
+    # 類似度降順・商品ID昇順
+    ranked_products = sorted(
+        products,
+        key=lambda product: (
+            -score_by_product_id[product.id],
+            product.id,
+        ),
+    )
+
+    # 推薦結果の生成
+    recommendations = []
+
+    for product in ranked_products[:limit]:
+        recommendations.append({
+            "id": product.id,
+            "category_id": product.category_id,
+            "name": product.name,
+            "description": product.description,
+            "price": product.price,
+            "stock": product.stock,
+            "image_url": product.image_url,
+            "is_active": product.is_active,
+            "similarity_score": (
+                score_by_product_id[product.id]
+            ),
+        })
+
+    return recommendations
