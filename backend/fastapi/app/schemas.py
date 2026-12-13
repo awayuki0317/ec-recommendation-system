@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserCreate(BaseModel):
@@ -84,3 +84,14 @@ class PopularProductResponse(ProductResponse):
     purchase_count: int
     purchase_quantity: int
     popularity_score: int
+
+class SimilarProductResponse(ProductResponse):
+    """
+    類似商品レコメンドAPIのレスポンスモデル。
+    """
+
+    similarity_score: float = Field(
+        gt=0.0,
+        le=1.0,
+        description="商品間のコサイン類似度",
+    )
