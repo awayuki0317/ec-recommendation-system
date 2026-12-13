@@ -6,6 +6,7 @@ import {
   type Product,
 } from "../api/products";
 
+import PopularProducts from "../components/PopularProducts";
 
 function ProductList() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -13,65 +14,92 @@ function ProductList() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadProducts() {
       try {
         const data = await getProducts();
-        setProducts(data);
+
+        if (!cancelled) {
+          setProducts(data);
+        }
       } catch (err) {
+        if (cancelled) return;
+
         console.error(err);
         setError("商品の取得に失敗しました");
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  if (loading) {
-    return <p>読み込み中...</p>;
-  }
-
-  if (error) {
-    return <p>{error}</p>;
-  }
 
   return (
     <main className="container">
       <h1>商品一覧</h1>
 
-      <div className="product-grid">
-        {products.map((product) => (
-          <article
-            className="product-card"
-            key={product.id}
-          >
-            {product.image_url && (
-              <img
-                className="product-image"
-                src={product.image_url}
-                alt={product.name}
-              />
-            )}
+      <PopularProducts limit={5} />
 
-            <h2>{product.name}</h2>
+      <section
+        className="catalog-section"
+        aria-labelledby="catalog-heading"
+      >
+        <h2 id="catalog-heading">
+          すべての商品
+        </h2>
 
-            {product.description && (
-              <p>{product.description}</p>
-            )}
+        {loading ? (
+          <p role="status">読み込み中...</p>
+        ) : error ? (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        ) : products.length === 0 ? (
+          <p>現在、商品はありません。</p>
+        ) : (
+          <div className="product-grid">
+            {products.map((product) => (
+              <article
+                className="product-card"
+                key={product.id}
+              >
+                {product.image_url && (
+                  <img
+                    className="product-image"
+                    src={product.image_url}
+                    alt={product.name}
+                    loading="lazy"
+                  />
+                )}
 
-            <p className="price">
-              ¥{Number(product.price).toLocaleString()}
-            </p>
+                <h3>{product.name}</h3>
 
-            <p>在庫：{product.stock}</p>
+                {product.description && (
+                  <p>{product.description}</p>
+                )}
 
-            <Link to={`/products/${product.id}`}>
-              商品詳細を見る
-            </Link>
-          </article>
-        ))}
-      </div>
+                <p className="price">
+                  ¥{Number(product.price).toLocaleString("ja-JP")}
+                </p>
+
+                <p>在庫：{product.stock}</p>
+
+                <Link to={`/products/${product.id}`}>
+                  商品詳細を見る
+                </Link>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }
