@@ -353,3 +353,22 @@
     transform: none;
   }
 }
+
+/* ========================================
+   Similar Products
+======================================== */
+
+.similar-section {
+  margin-top: 56px;
+  margin-bottom: 0;
+}
+
+.similar-section .popular-card-body {
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .similar-section {
+    margin-top: 32px;
+  }
+}

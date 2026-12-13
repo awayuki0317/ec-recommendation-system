@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { useCart } from "../hooks/useCart";
 import { recordProductView } from "../api/events";
+import SimilarProducts from "../components/SimilarProducts";
 
 import {
   getProduct,
@@ -11,15 +12,21 @@ import {
 
 // React開発モードでの短時間の重複記録を抑制
 const recentViews = new Map<string, number>();
+
 const VIEW_DEDUP_MS = 3000;
 
 function ProductDetail() {
   const { productId } = useParams();
+
   const { addToCart } = useCart();
 
-  const [product, setProduct] = useState<Product | null>(null);
+  const [product, setProduct] =
+    useState<Product | null>(null);
+
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,12 +51,15 @@ function ProductDetail() {
 
         setProduct(data);
 
-        const accessToken = localStorage.getItem("access_token");
+        const accessToken =
+          localStorage.getItem("access_token");
 
         if (accessToken) {
           // 同じトークン・商品への短時間の重複送信を防ぐ
           const viewKey = `${accessToken}:${id}`;
+
           const now = Date.now();
+
           const lastViewed = recentViews.get(viewKey);
 
           if (
@@ -58,16 +68,23 @@ function ProductDetail() {
           ) {
             recentViews.set(viewKey, now);
 
-            recordProductView(id, accessToken).catch((err) => {
-              console.error("閲覧履歴の記録に失敗しました", err);
-              recentViews.delete(viewKey);
-            });
+            recordProductView(id, accessToken).catch(
+              (err) => {
+                console.error(
+                  "閲覧履歴の記録に失敗しました",
+                  err,
+                );
+
+                recentViews.delete(viewKey);
+              },
+            );
           }
         }
       } catch (err) {
         if (cancelled) return;
 
         console.error(err);
+
         setError("商品が見つかりませんでした");
       } finally {
         if (!cancelled) {
@@ -83,14 +100,21 @@ function ProductDetail() {
     };
   }, [productId]);
 
-  if (loading) {
+  if (
+    loading ||
+    (product !== null &&
+      product.id !== Number(productId))
+  ) {
     return <p>読み込み中...</p>;
   }
 
   if (error || !product) {
     return (
       <main className="container">
-        <p>{error ?? "商品が見つかりませんでした"}</p>
+        <p>
+          {error ?? "商品が見つかりませんでした"}
+        </p>
+
         <Link to="/">商品一覧へ戻る</Link>
       </main>
     );
@@ -131,6 +155,11 @@ function ProductDetail() {
             : "在庫切れ"}
         </button>
       </article>
+
+      <SimilarProducts
+        productId={product.id}
+        limit={5}
+      />
     </main>
   );
 }
